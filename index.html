@@ -57,9 +57,16 @@ a.btn{display:inline-block;text-decoration:none}
 .btn[disabled]{opacity:.5;cursor:not-allowed;box-shadow:none}
 .btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .note{font-size:13px;color:var(--muted)}
-.note a{color:var(--blue)}
-.form-embed{display:block;width:100%;height:880px;border:1px solid var(--line);border-radius:12px;background:#fff;margin:10px 0}
-@media(max-width:760px){.form-embed{height:1000px}}
+form{display:grid;gap:14px;margin-top:6px}
+label{font-size:13px;font-weight:600;display:grid;gap:5px}
+label small{font-weight:400;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.err{color:#ba0517;font-size:14px;min-height:1.2em;margin:0}
+@media(prefers-color-scheme:dark){.err{color:#f08a8f}}
+.tick{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#2e844a;color:#fff;font-weight:700}
+.done h3{font-size:26px;margin:6px 0 8px}
 footer{padding:36px 0 48px;color:var(--muted);font-size:13px}
 </style>
 </head>
@@ -72,12 +79,17 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:13px}
 
 <script>
 /* ===== CONFIG: fill these in before you share the page ===== */
-const REGISTER_URL = "https://docs.google.com/forms/d/1CUfqN6rlsl0goccZEv_noKG0TLXH3LVnMTf-a2VLUgI/viewform";  // the virtual registration Google Form (shown embedded below, with a direct link as backup). Leave blank to show "Registration opens soon".
+const REGISTER_URL = "https://docs.google.com/forms/d/1CUfqN6rlsl0goccZEv_noKG0TLXH3LVnMTf-a2VLUgI/viewform";  // the virtual registration Google Form (the button opens it, same as the in-person city pages). Leave blank to show "Registration opens soon".
 const WORKSHOP = {
   date: "Wednesday, December 16, 2026",
   time: "10:00 am – 12:00 pm PST / 1:00 – 3:00 pm EST",
   where: "Online. We'll send the join link once your seat is confirmed."
 };
+
+/* Registration form in the page: responses are posted straight to the Google Form (same method as the attendee guide survey).
+   Run GetFormEntryIds.gs once and paste its two output lines here. While these are blank, the page shows a button to the form instead. */
+const FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdCV65r1yNFNcjg1sT-kjCcQjrbwpndZ719gMq3s4oMPiUm9A/formResponse";
+const ENTRIES = {"name":"entry.1409375139","title":"entry.453103428","email":"entry.2085571637","company":"entry.98901771","uses_tableau":"entry.500591484","laptop":"entry.21605574","account_executive":"entry.1762810258","notes":"entry.574223079"};
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BARS = `<div class="bars" aria-hidden="true">${[40,62,48,78,58,92,70,100].map((h,i)=>`<i style="--h:${h}%;--i:${i}"></i>`).join("")}</div>`;
@@ -110,11 +122,57 @@ document.getElementById("app").innerHTML = `
   </ul></div>
   <div class="col"><div class="card"><h2>Register your interest</h2>
     <p>Join us online for a hands-on session with Tableau and AI. Places are limited, and we'll follow up to let you know whether your seat is confirmed.</p>
-    ${REGISTER_URL ? `<iframe class="form-embed" src="${esc(REGISTER_URL)}?embedded=true" title="Registration form" loading="lazy">Loading…</iframe>
-    <p class="note">Form not loading? <a href="${esc(REGISTER_URL)}" target="_blank" rel="noopener">Open the registration form in a new tab</a>.</p>` : `<p>${btn}</p>`}
-    <p class="note">You'll be asked for your name, job title, work email, company, whether you use Tableau, and your Salesforce account executive.</p>
+    ${FORM_URL && ENTRIES.name ? `
+    <form id="reg" novalidate>
+      <label>Full name<input name="name" autocomplete="name" required></label>
+      <label>Job title<input name="title" autocomplete="organization-title" required></label>
+      <label>Work email<input name="email" type="email" autocomplete="email" required></label>
+      <label>Company<input name="company" autocomplete="organization" required></label>
+      <label>Do you currently use Tableau?
+        <select name="uses_tableau" required>
+          <option value="" selected disabled>Choose one</option>
+          <option>No, we don’t</option><option>Yes, Tableau Server</option><option>Yes, Tableau Cloud</option>
+          <option>Yes, Tableau Next or CRMA</option><option>Yes, mix of Tableau products</option>
+        </select></label>
+      <label>Will you be able to join from a laptop or desktop computer?
+        <select name="laptop" required><option value="" selected disabled>Choose one</option><option>Yes</option><option>No</option></select></label>
+      <label>Your Salesforce account executive <small>(optional)</small><input name="account_executive"></label>
+      <label>Anything else? <small>(optional)</small><textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="err" role="alert" aria-live="polite"></p>
+      <div><button class="btn" type="submit">Register your interest</button></div>
+    </form>
+    <div class="done" hidden><span class="tick" aria-hidden="true">✓</span><h3>Thanks, we've got your registration!</h3>
+      <p>We'll follow up by email to let you know whether your seat is confirmed.</p></div>` : `<p>${btn}</p>`}
   </div></div>
 </div>`;
+
+const regForm = document.getElementById("reg");
+if (regForm) {
+  const err = regForm.querySelector(".err"), done = regForm.parentNode.querySelector(".done"), submit = regForm.querySelector("button");
+  let sending = false;
+  regForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (sending) return;
+    const v = {};
+    for (const el of regForm.elements) if (el.name) v[el.name] = (el.value || "").trim();
+    const req = ["name", "title", "email", "company", "uses_tableau", "laptop"];
+    if (req.some(k => !v[k])) { err.textContent = "Please fill in all the required fields."; return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { err.textContent = "Please enter a valid email address."; return; }
+    err.textContent = ""; sending = true; submit.disabled = true; submit.textContent = "Sending…";
+    try {
+      if (!v.website) {
+        const data = new FormData();
+        for (const [k, entry] of Object.entries(ENTRIES)) data.set(entry, v[k] || "");
+        await fetch(FORM_URL, { method: "POST", mode: "no-cors", body: data });
+      }
+      regForm.hidden = true; done.hidden = false;
+    } catch (x) {
+      sending = false; submit.disabled = false; submit.textContent = "Register your interest";
+      err.textContent = "Something went wrong. Please check your connection and try again.";
+    }
+  });
+}
 </script>
 </body>
 </html>
